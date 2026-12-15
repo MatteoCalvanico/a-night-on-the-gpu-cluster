@@ -20,8 +20,8 @@ I test delle parti non ancora implementate risultano saltati (`skipped`), non fa
 - `src/cluster/` modello della notte, CSP, generatore, metodi di ricerca (es. 1-4)
 - `src/durations/` storico dei job, rete neurale, simulazione (es. 5)
 - `src/plots/` grafici
-- `experiments/` uno script per esercizio, risultati in `results/`
-- `tests/` test, uno per esercizio
+- `experiments/` uno script per ciascuno degli es. 1–5, risultati in `results/` e storico in `data/`
+- `tests/` test degli es. 1–5, del checker, dei grafici e di AIMA
 - `third_party/aima/` copia parziale di aima-python
 - `report/` relazione LaTeX (template NeurIPS)
 
@@ -41,7 +41,7 @@ I test delle parti non ancora implementate risultano saltati (`skipped`), non fa
 | Decisione | Chi | Quando |
 | --- | --- | --- |
 | Distribuzioni del generatore e parametri di difficoltà | A | es. 1, entro il 20 dicembre |
-| Intervalli delle caratteristiche e formula della durata | B | es. 5, entro il 20 dicembre (servono al generatore) |
+| Intervalli delle caratteristiche e formula della durata | B | es. 5, entro il 20 dicembre (servono a `generate_night(with_features=True)`) |
 | Fino a quanti nodi spingere il generate and test | A | es. 2 |
 | Cosa succede al job che sta girando sul nodo guasto | A, poi insieme | es. 4 |
 | Quando un job "rompe il piano" nella simulazione | B, poi insieme | es. 5 |
@@ -50,26 +50,45 @@ I test delle parti non ancora implementate risultano saltati (`skipped`), non fa
 
 ## Divisione del lavoro
 
-A = Matteo, B = Gianmichele. Ognuno lavora su un branch per esercizio e lo porta in `main`
-con una pull request, che l'altro legge prima del merge.
+**A = Matteo, B = Gianmichele.** Per il codice si usano i branch indicati in tabella.
+Chi non ha scritto il codice legge la pull request prima del merge in `main`.
 
-| Esercizio | Chi | Branch | File | Serve prima | Test da far passare |
+I percorsi Python sono relativi a `src/`, i test a `tests/`. Il modello dei dati, il checker
+e `cluster/search/runner.py` sono già disponibili. Per eseguire `run()` serve anche
+`build_csp()` dell'es. 1.
+
+| Attività | Chi | Branch | File | Prerequisiti per lo sviluppo e i test di base | Test |
 | --- | --- | --- | --- | --- | --- |
-| Es. 1 - CSP e generatore | A | `a/es1-csp` | `cluster/csp.py`, `cluster/generator.py`, `cluster/graph.py` | - | `test_es1_model.py` |
-| Es. 2 - ricerca e propagazione | A | `a/es2-ricerca` | `search/generate_and_test.py`, `search/inference.py` | es. 1 | `test_es2_search.py` |
-| Es. 3 - node consistency e AC-3 | B | `b/es3-consistenza` | `search/consistency.py` | es. 1 | `test_es3_*` (parte consistenza) |
-| Es. 3 - euristiche | B | `b/es3-euristiche` | `search/ordering.py` | es. 1, forward checking | `test_es3_*` (parte euristiche) |
-| Es. 4 - ottimizzazione e guasto | A | `a/es4-ottimizzazione` | `search/optimization.py` | es. 2 | `test_es4_optimization.py` |
-| Es. 4 - diagramma di Gantt | B | `b/gantt` | `plots/gantt.py` | - | `test_plots.py` |
-| Es. 5 - caratteristiche e formula | B | `b/es5-storico` | `durations/history.py` (`sample_features`, `true_minutes`) | - | `test_es5_durations.py` (interfaccia, storico) |
-| Es. 5 - rete | B | `b/es5-rete` | `durations/network.py` | storico | `test_es5_durations.py` (rete) |
-| Es. 5 - simulazione e margine | B | `b/es5-simulazione` | `durations/simulate.py` | es. 2 | `test_es5_durations.py` (simulazione) |
-| Es. 6 - esercizi a mano | A + B | - | `report/` | - | `test_aima.py` per verificare |
-| Relazione | A + B | `relazione` | `report/main.tex` | tutto | - |
+| 1 · CSP, generatore e grafo | A | `a/es1-csp` | `cluster/csp.py`, `cluster/generator.py`, `cluster/graph.py` | Si parte subito. Per il grafo servono la notte piccola e il CSP | `test_es1_model.py` |
+| 2 · Ricerca e propagazione | A | `a/es2-ricerca` | `cluster/search/generate_and_test.py`, `cluster/search/inference.py` | CSP dell'es. 1. I test usano notti costruite a mano | `test_es2_search.py` |
+| 3 · Node consistency e AC-3 | B | `b/es3-consistenza` | `cluster/search/consistency.py` | CSP dell'es. 1. Nei test si applica prima la node consistency, poi AC-3 | `test_es3_ordering_consistency.py` (consistenza) |
+| 3 · Euristiche | B | `b/es3-euristiche` | `cluster/search/ordering.py` | CSP dell'es. 1. Si può procedere in parallelo alla consistenza | `test_es3_ordering_consistency.py` (euristiche) |
+| 4 · Ottimizzazione e guasto | A | `a/es4-ottimizzazione` | `cluster/search/optimization.py` | CSP dell'es. 1 e backtracking di AIMA. Per ripianificare serve un piano iniziale | `test_es4_optimization.py` |
+| 4 · Diagramma di Gantt | B | `b/gantt` | `plots/gantt.py` | Si parte subito con un piano costruito a mano | `test_plots.py` |
+| 5 · Caratteristiche, formula e storico | B | `b/es5-storico` | `durations/history.py` | Si parte subito con `sample_features` e `true_minutes`, poi si implementa `generate_history` | `test_es5_durations.py` (interfaccia e storico) |
+| 5 · Rete | B | `b/es5-rete` | `durations/network.py` | Per provare l'architettura bastano PyTorch e `FEATURES`. Per addestrarla serve lo storico | `test_es5_durations.py` (forma dell'output) |
+| 5 · Simulazione e margine | B | `b/es5-simulazione` | `durations/simulate.py` | Si parte subito con previsioni e piano di esempio | `test_es5_durations.py` (simulazione) |
+| 6 · Esercizi a mano | A + B | — | `report/` o consegna separata | Si parte subito dalla traccia | `test_aima.py` come esempio da adattare |
+| Relazione | A + B | `relazione` | `report/main.tex` | Ogni sezione si scrive durante l'esercizio. Per le conclusioni servono i risultati finali | Compilazione e controllo delle figure |
 
-L'es. 1 sblocca quasi tutto il resto: A lo porta in `main` per primo. Nel frattempo B lavora
-sull'es. 5 e sul Gantt, che non ne dipendono, e consegna per prime le due funzioni condivise
-con il generatore (decisione 4).
+### Propedeuticità degli esperimenti
+
+**Prima consegna in parallelo.** Matteo prepara il CSP e il generatore base, Gianmichele
+le due funzioni condivise della decisione 4. Appena il CSP è pronto possono iniziare
+gli es. 2 e 3, anche se il grafo e il generatore con caratteristiche sono ancora in corso.
+
+| Esercizio e script in `experiments/` | Cosa serve per completarlo |
+| --- | --- |
+| 1 · `es1_modello.py` | A genera la notte piccola, costruisce il CSP e disegna il grafo. Solo la modalità `with_features=True` richiede le due funzioni di B. Quando sono disponibili, verificare che `test_nights_for_the_neural_network` passi senza essere saltato. |
+| 2 · `es2_ricerca.py` | A confronta generate and test, backtracking, forward checking e i due look ahead sulla stessa notte piccola dell'es. 1. Conviene consegnare prima il forward checking per sbloccare i test di integrazione dell'es. 3. |
+| 3 · `es3_euristiche.py` | Per finire i test di entrambe le parti serve il forward checking dell'es. 2. Per la tabella e i grafici B usa i metodi di ricerca da confrontare, le euristiche e il generatore dell'es. 1, incluse le notti impossibili per valutare la consistenza. |
+| 4 · `es4_ottimizzazione.py` | A calcola il piano ottimo su una notte dell'es. 1 e ripianifica dopo il guasto delle 02:00. Per il confronto prima/dopo serve il Gantt di B. |
+| 5 · `es5_durate.py` | B addestra e valuta la rete sullo storico. Per studiare il margine usa `generate_night(with_features=True)` dell'es. 1 e la rete addestrata. Per ogni margine risolve il CSP con le durate previste maggiorate e verifica il piano con le durate vere. |
+| 6 · A mano | Indipendente dagli es. 1–5. A e B verificano i passaggi tra loro. Per il confronto con AIMA occorre usare i dati della traccia, in particolare i confini della mappa. |
+
+Per gli **es. 4 e 5** si può iniziare con il backtracking di AIMA tramite `run()`.
+Su notti più grandi si possono aggiungere la propagazione dell'es. 2 e le euristiche
+dell'es. 3 se i tempi di ricerca lo richiedono.
 
 ## Regole per lavorare in parallelo
 
@@ -77,5 +96,5 @@ con il generatore (decisione 4).
 - Non si cambiano le firme delle funzioni né il formato dei dati (`cluster/model.py`) senza
   accordarsi: se serve, si fa in una pull request a parte.
 - I file in `third_party/aima/` non si modificano.
-- Ogni esperimento salva in `results/` e annota 3-4 righe di osservazioni nella sezione
-  corrispondente di `report/main.tex`: a febbraio la relazione si scrive da lì.
+- Chi cura lo script salva i risultati in `results/` e annota 3-4 righe di osservazioni
+  nella sezione corrispondente di `report/main.tex`. A febbraio si completa insieme la relazione.
