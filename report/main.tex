@@ -1,0 +1,138 @@
+% Relazione del progetto 4 - formato NeurIPS, massimo 8 pagine.
+%
+% Prima di compilare: scaricate il template ufficiale dal link della traccia
+%   https://media.neurips.cc/Conferences/NeurIPS2026/Formatting_Instructions_For_NeurIPS_2026.zip
+% e copiate in questa cartella il file neurips_2026.sty (gli altri file dello zip non servono).
+% Le opzioni del pacchetto sono descritte nel .tex di istruzioni dello zip: di solito
+% senza opzioni la versione è anonima, con [preprint] compaiono i nomi degli autori.
+
+\documentclass{article}
+
+\usepackage[preprint]{neurips_2026}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[italian]{babel}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{xcolor}
+
+\graphicspath{{figures/}}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+
+\title{Una notte sul cluster GPU:\\scheduling come CSP e previsione delle durate}
+
+\author{%
+  Nome Cognome \\
+  Università di Bologna \\
+  \texttt{nome.cognome@studio.unibo.it}
+  \And
+  Matteo Cognome \\
+  Università di Bologna \\
+  \texttt{matteo.cognome@studio.unibo.it}
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+  \todo{4-5 frasi: il problema, il modello CSP, i metodi confrontati, il risultato
+  principale con un numero, la parte di deep learning e il margine necessario.}
+\end{abstract}
+
+\section{Introduzione}
+\todo{Il contesto (cluster GPU condivisi, job con memoria, deadline e dipendenze),
+cosa facciamo e come è organizzata la relazione.}
+
+\section{Il problema come CSP}
+\label{sec:modello}
+% Es. 1
+\todo{Variabili, domini (coppie nodo, inizio), vincoli unari (memoria, deadline) e
+binari (non sovrapposizione, dipendenze). Generazione delle notti, comprese quelle
+impossibili.}
+
+% \begin{figure}[t]
+%   \centering
+%   \includegraphics[width=0.6\linewidth]{grafo_vincoli.pdf}
+%   \caption{Grafo dei vincoli della notte piccola (8 job, 2 nodi).}
+%   \label{fig:grafo}
+% \end{figure}
+
+\section{Dalla forza bruta alla propagazione}
+\label{sec:ricerca}
+% Es. 2
+\todo{Generate and test, backtracking, forward checking, look ahead parziale e
+completo sulla notte piccola: nodi visitati e controlli dei vincoli.}
+
+\section{Ordine delle variabili e consistenza}
+\label{sec:euristiche}
+% Es. 3
+\todo{First-fail e most-constrained, statiche e dinamiche; node consistency e AC-3:
+valori tolti dai domini e notti impossibili riconosciute prima della ricerca.}
+
+% Richiesto dalla traccia: nodi visitati, controlli e tempo per ogni combinazione
+% di metodo ed euristica.
+\begin{table}[t]
+  \caption{Lavoro di ricerca per metodo ed euristica. \todo{notte, numero di job, seed}}
+  \label{tab:metodi}
+  \centering
+  \begin{tabular}{llrrr}
+    \toprule
+    Metodo & Euristica & Nodi visitati & Controlli & Tempo (s) \\
+    \midrule
+    Backtracking & nessuna & -- & -- & -- \\
+    Forward checking & first-fail dinamico & -- & -- & -- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% Richiesto dalla traccia: tempo di soluzione al crescere del numero di job.
+% \begin{figure}[t]
+%   \centering
+%   \includegraphics[width=0.8\linewidth]{tempo_vs_job.pdf}
+%   \caption{Tempo di soluzione al crescere del numero di job.}
+%   \label{fig:tempo}
+% \end{figure}
+
+\section{Ottimizzazione e guasto}
+\label{sec:ottimizzazione}
+% Es. 4
+\todo{Minimizzazione del makespan aggiungendo il vincolo ``finisci prima'';
+ripianificazione dopo il guasto delle 2:00.}
+
+% Richiesto dalla traccia: lo scheduling della notte prima e dopo il guasto.
+% \begin{figure}[t]
+%   \centering
+%   \includegraphics[width=\linewidth]{gantt_prima_dopo.pdf}
+%   \caption{Scheduling della notte prima (sopra) e dopo (sotto) il guasto.}
+%   \label{fig:gantt}
+% \end{figure}
+
+\section{Previsione delle durate}
+\label{sec:durate}
+% Es. 5
+\todo{Storico dei 2000 job e formula usata per generarlo, architettura e
+addestramento della rete, errore sul test set, job che sforano al variare del margine.}
+
+% Richiesto dalla traccia: errore della rete e job che sforano al variare del margine.
+% \begin{figure}[t]
+%   \centering
+%   \includegraphics[width=0.8\linewidth]{sforamenti_vs_margine.pdf}
+%   \caption{Job che rompono il piano al variare del margine aggiunto alle previsioni.}
+%   \label{fig:margine}
+% \end{figure}
+
+\section{Conclusioni}
+\todo{Cosa abbiamo imparato, limiti, cosa si potrebbe fare in più.}
+
+% Esercizio 6 (a mano): da decidere se metterlo in appendice o consegnarlo a parte.
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}
