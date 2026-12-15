@@ -50,7 +50,7 @@ I test delle parti non ancora implementate risultano saltati (`skipped`), non fa
 
 ## Divisione del lavoro
 
-A = Matteo, B = _(nome)_. Ognuno lavora su un branch per esercizio e lo porta in `main`
+A = Matteo, B = Gianmichele. Ognuno lavora su un branch per esercizio e lo porta in `main`
 con una pull request, che l'altro legge prima del merge.
 
 | Esercizio | Chi | Branch | File | Serve prima | Test da far passare |
