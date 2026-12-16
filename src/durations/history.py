@@ -94,7 +94,9 @@ def true_minutes(features: dict, rng) -> float:
 
     Con gli intervalli di sample_features la durata media è di circa 2 slot da 30 minuti,
     così 30 job occupano in media circa 65 dei 96 slot-nodo di una notte. Solo lo 0,13% dei job
-    supera le 12 ore, ed è sempre a causa del rumore: senza rumore il job più lungo dura circa 10 ore.
+    supera le 12 ore. Senza rumore il caso peggiore sulla 80 GB dura circa 10 ore, ma sulla 24 GB
+    (modello da 1.500 milioni, 0,2 GB, 5 epoche) circa 21 ore: quasi tutti i job oltre le 12 ore
+    sono modelli vicini a 1.500 milioni sulla GPU piccola.
     """
     tokens = features["dataset_gb"]*(BYTES_PER_GB/BYTES_PER_TOKEN)*features["epochs"]
     operations = 6 * features["params_m"] * 1000000 * tokens
