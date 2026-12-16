@@ -12,7 +12,7 @@ GPU_TYPES = (80, 24)
 GPU_FLOPS = {80: 1e14, 24: 3e13}
 BYTES_PER_GB = 1e9
 BYTES_PER_TOKEN = 4
-PARAMS_MIN, PARAMS_MAX, DATASET_MIN, DATASET_MAX = 10, 5000, 0.01, 1
+PARAMS_MIN, PARAMS_MAX, DATASET_MIN, DATASET_MAX = 10, 2500, 0.02, 0.2
 
 
 def sample_features(rng) -> dict:
@@ -43,7 +43,7 @@ def sample_features(rng) -> dict:
     params_m = 10 ** esponente
     esponente = rng.uniform(math.log10(DATASET_MIN), math.log10(DATASET_MAX))
     dataset_gb = 10 ** esponente
-    epochs = rng.integers(1, 11)
+    epochs = rng.integers(1, 6)
 
     if params_m > 1500:
         gpu_type = 80
@@ -63,6 +63,38 @@ def true_minutes(features: dict, rng) -> float:
     """Durata reale in minuti: la formula (con rumore) che la rete dovrà imparare.
 
     Va descritta nella relazione. Interfaccia condivisa come sample_features.
+
+    tokens:
+        Numero di token letti durante l'addestramento: dataset_gb * BYTES_PER_GB / BYTES_PER_TOKEN * epochs.
+        Un GB sono 1e9 byte e un token di testo occupa in media circa 4 byte (BYTES_PER_TOKEN).
+        Le epoche moltiplicano i token perché a ogni epoca il modello rilegge l'intero dataset.
+
+    operations:
+        Operazioni (FLOP) necessarie per l'addestramento, con la regola empirica 6 * N * T
+        delle scaling laws (Kaplan et al., 2020): N parametri, T token letti.
+        Per ogni token ogni parametro serve in circa 2 operazioni nel passo in avanti
+        e circa 4 nel calcolo dei gradienti, da cui il 6.
+        params_m è in milioni, quindi va moltiplicato per 1e6.
+        La durata è quindi proporzionale al prodotto delle feature: raddoppiando
+        parametri, dataset o epoche la durata raddoppia.
+
+    seconds:
+        Operazioni divise per la velocità effettiva della GPU (GPU_FLOPS).
+        Sono ordini di grandezza scelti per la simulazione: 1e14 FLOP/s per la 80 GB
+        e 3e13 per la 24 GB, che quindi è circa 3 volte più lenta. È per questo che
+        gpu_type è una feature: lo stesso job dura circa 3 volte di più sulla GPU piccola.
+        Controllo: SmolLM2-360M con 0,1 GB e 3 epoche dura 27 minuti sulla 80 GB e 90 sulla 24 GB.
+
+    fattore_rumore:
+        Fattore casuale lognormale con media logaritmica 0 e sigma 0.2: vale circa 1,
+        quasi sempre tra 0,7 e 1,5, e non è mai negativo.
+        Simula ciò che nella realtà fa variare la durata di job uguali (rete, disco, valutazioni intermedie).
+        È moltiplicativo perché un ritardo cresce con la lunghezza del job.
+        È la parte che nessuna rete può prevedere: per questo nell'es. 5 serve un margine sulle previsioni.
+
+    Con gli intervalli di sample_features la durata media è di circa 2 slot da 30 minuti,
+    così 30 job occupano in media circa 65 dei 96 slot-nodo di una notte. Solo lo 0,13% dei job
+    supera le 12 ore, ed è sempre a causa del rumore: senza rumore il job più lungo dura circa 10 ore.
     """
     tokens = features["dataset_gb"]*(BYTES_PER_GB/BYTES_PER_TOKEN)*features["epochs"]
     operations = 6 * features["params_m"] * 1000000 * tokens
