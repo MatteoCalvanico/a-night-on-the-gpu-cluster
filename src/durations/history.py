@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import math
+import numpy as np
+import pandas as pd
 
 # Una riga per job passato. gpu_type è un numero (80 o 24), come Job.gpu_type.
 COLUMNS = ["params_m", "dataset_gb", "epochs", "gpu_type", "duration_min"]
@@ -113,7 +115,15 @@ def generate_history(n: int = 2000, seed: int = 0):
 
     Ogni riga: features = sample_features(rng), duration_min = true_minutes(features, rng).
     """
-    raise NotImplementedError("es. 5: storico dei job")
+    rng = np.random.default_rng(seed)
+    rows = []
+
+    for _ in range(n):
+        features = sample_features(rng)
+        duration_min = true_minutes(features, rng)
+        rows.append({**features, TARGET: duration_min})
+
+    return pd.DataFrame(rows, columns=COLUMNS)
 
 
 def minutes_to_slots(minutes: float, slot_minutes: int = 30) -> int:
