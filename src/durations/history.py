@@ -9,6 +9,9 @@ COLUMNS = ["params_m", "dataset_gb", "epochs", "gpu_type", "duration_min"]
 FEATURES = ["params_m", "dataset_gb", "epochs", "gpu_type"]
 TARGET = "duration_min"
 GPU_TYPES = (80, 24)
+GPU_FLOPS = {80: 1e14, 24: 3e13}
+BYTES_PER_GB = 1e9
+BYTES_PER_TOKEN = 4
 PARAMS_MIN, PARAMS_MAX, DATASET_MIN, DATASET_MAX = 10, 5000, 0.01, 1
 
 
@@ -61,7 +64,14 @@ def true_minutes(features: dict, rng) -> float:
 
     Va descritta nella relazione. Interfaccia condivisa come sample_features.
     """
-    raise NotImplementedError("es. 5: formula della durata")
+    tokens = features["dataset_gb"]*(BYTES_PER_GB/BYTES_PER_TOKEN)*features["epochs"]
+    operations = 6 * features["params_m"] * 1000000 * tokens
+    seconds = operations / GPU_FLOPS[features["gpu_type"]]
+
+    fattore_rumore = rng.lognormal(0, 0.2)
+    duration_in_minutes = seconds / 60 * fattore_rumore
+
+    return duration_in_minutes
 
 
 def generate_history(n: int = 2000, seed: int = 0):
