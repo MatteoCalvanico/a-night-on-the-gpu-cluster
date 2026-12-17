@@ -15,6 +15,8 @@ GPU_FLOPS = {80: 1e14, 24: 3e13}
 BYTES_PER_GB = 1e9
 BYTES_PER_TOKEN = 4
 PARAMS_MIN, PARAMS_MAX, DATASET_MIN, DATASET_MAX = 10, 2500, 0.02, 0.2
+EPOCHS_MIN, EPOCHS_MAX = 1, 5
+MAX_PARAMS_24GB = 1500
 
 
 def sample_features(rng) -> dict:
@@ -33,7 +35,7 @@ def sample_features(rng) -> dict:
     
     epochs:
         Numero di epoche di addestramento.
-        Viene campionato uniformemente tra 1 e 10 per avere una varietà di durate dei job senza eccedere i limiti di una notte di 12 ore.
+        Viene campionato uniformemente tra 1 e 5 per avere una varietà di durate dei job senza eccedere i limiti di una notte di 12 ore.
     
     gpu_type:
         Tipo di GPU utilizzata per il job.
@@ -45,9 +47,9 @@ def sample_features(rng) -> dict:
     params_m = 10 ** esponente
     esponente = rng.uniform(math.log10(DATASET_MIN), math.log10(DATASET_MAX))
     dataset_gb = 10 ** esponente
-    epochs = rng.integers(1, 6)
+    epochs = int(rng.integers(EPOCHS_MIN, EPOCHS_MAX + 1))
 
-    if params_m > 1500:
+    if params_m > MAX_PARAMS_24GB:
         gpu_type = 80
     else:
         gpu_type = 80 if rng.random() < 0.5 else 24
@@ -107,7 +109,7 @@ def true_minutes(features: dict, rng) -> float:
     fattore_rumore = rng.lognormal(0, 0.2)
     duration_in_minutes = seconds / 60 * fattore_rumore
 
-    return duration_in_minutes
+    return float(duration_in_minutes)
 
 
 def generate_history(n: int = 2000, seed: int = 0):
