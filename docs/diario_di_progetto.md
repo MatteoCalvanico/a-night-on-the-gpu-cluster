@@ -131,3 +131,50 @@ criteri: **realismo** e **compatibilità con la notte**.
     peggiore sulla GPU piccola;
   - gli intervalli sono l'interfaccia con il generatore di Matteo: vanno confermati con lui
     **entro il 20 dicembre**, insieme alla media in slot che gli serve per le notti.
+
+### 17 dicembre · Conferma interfaccia dello storico e punti aperti PR #1 (Matteo)
+
+Dopo il merge della PR #1 (`49df96d`) e un breve commit di pulizia su `src/durations/history.py`
+(`77bb3f2`: docstring di `epochs` allineata a 1–5, costanti `EPOCHS_MIN`/`EPOCHS_MAX` e
+`MAX_PARAMS_24GB`, cast a `int`/`float` nativi Python), abbiamo chiuso i tre punti aperti
+della PR #1:
+
+- **Scelta**:
+  - **Intervalli e durata media (punto A)**: confermati (`params_m` 10–2.500, `dataset_gb`
+    0,02–0,2, `epochs` 1–5) per `with_features=True` (es. 5). Per gli es. 1–4 il generatore
+    base userà durate scelte indipendentemente da Matteo.
+  - **Job oltre le 12 ore (punto B)**: `history.py` resta invariato; i rarissimi job con
+    `true_duration > n_slots` verranno **scartati e riestratti** in
+    `generate_night(with_features=True)` (scelta 1).
+  - **Bilanciamento GPU 50/50 sui modelli ≤ 1.500M (punto C)**: **non** abbassare la
+    probabilità verso la 80 GB; mantenere per ora lo split 50/50.
+- **Perché**:
+  - *Durate*: un'occupazione media intorno al 68–70% lascia margine sufficiente per
+    deadline, dipendenze e maggiorazioni dell'es. 5.
+  - *Job > 12 ore*: se entrassero in `build_csp`, avrebbero dominio vuoto rendendo la notte
+    impossibile per caso. Riestrarli nel generatore risolve il problema senza dover ritarare
+    lo storico di Gianmichele, con un bias trascurabile (∼0,13–0,21%).
+  - *Bilanciamento GPU*: guardare solo il numero di job (54% su 80 GB vs 46% su 24 GB)
+    inganna, perché la 24 GB è circa 3,3 volte più lenta. In termini di **slot occupati**,
+    i nodi da 24 GB sono già più carichi di quelli da 80 GB: abbassare la quota di 80 GB
+    peggiorerebbe lo sbilanciamento. Tenere il 50/50 preserva intanto un dataset bilanciato
+    sui modelli piccoli, così la rete distingue bene l'effetto di `gpu_type`.
+- **Scartato**:
+  - *Ritarare `history.py` per eliminare i job > 12 ore*: più invasivo per una frazione
+    minima dei casi.
+  - *Abbassare la probabilità di 80 GB per portare il conteggio dei job a 50/50*: sposterebbe
+    altro carico sulle 24 GB già più piene.
+- **Misure** (`generate_history(10000, seed=0)`, con arrotondamento a slot da 30 min):
+  - **Totale**: media 2,25 slot/job (∼67,6 / 96 slot per 30 job, ∼70%).
+  - **24 GB**: 45,6% dei job, media 63,0 min (2,74 slot), ∼37,4 / 48 slot su 30 job (∼78%),
+    21 job > 12 ore (0,21%).
+  - **80 GB**: 54,4% dei job, media 34,2 min (1,85 slot), ∼30,1 / 48 slot su 30 job (∼63%),
+    0 job > 12 ore.
+- **Aperto / TODO**:
+  - [ ] **TODO (Matteo, es. 1)**: in `generate_night(with_features=True)`
+    (`src/cluster/generator.py`), scartare e riestrarre i job con `true_duration > n_slots`.
+  - [ ] **Conferma (con Gianmichele)**: verificare i numeri su slot per GPU e confermare di
+    tenere il 50/50; se nell'es. 5, aggiungendo il margine alle previsioni, i nodi da 24 GB
+    si saturassero troppo presto, valutare di **alzare** (non abbassare) la quota verso 80 GB
+    per i modelli ≤ 1.500M.
+
