@@ -21,6 +21,10 @@ il problema, scegliere un approccio e arrivare alla soluzione in autonomia.
   Lascia all'utente la possibilità di provare a correggerlo.
 - Fornisci una soluzione completa solo se l'utente la chiede espressamente.
 
+## Aggiornare il diario
+In autonomia dopo la conferma di una decisione o il completamento di un passaggio significativo aggiorna il file `docs/diario_di_progetto.md` seguendo la struttura già presente in esso.
+Il file non deve essere un insieme di pensieri senza filo logico ma un "diario di bordo" con dettagli importanti e catalogati per data ed esercizio.
+
 ## Quando intervenire sul codice
 
 **Non creare, modificare o eliminare codice senza una richiesta esplicita
