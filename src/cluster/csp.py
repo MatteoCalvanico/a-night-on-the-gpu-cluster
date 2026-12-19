@@ -63,13 +63,35 @@ class NightCSP(CSP):
 
 
 def binary_constraint(night: Night) -> Constraint:
-    """Vincolo binario tra due job, nel formato f(A, a, B, b) di AIMA.
-
-    Da fare: due job non si sovrappongono sullo stesso nodo e un job parte solo
-    dopo la fine dei job da cui dipende.
-    """
-    raise NotImplementedError("es. 1: vincoli binari")
-
+    """Vincolo binario tra due job.
+    Si ritorna una funzione "closure" `f(A, a, B, b)` per rispettare i vincoli di AIMA"""
+    
+    def constraint (A: int, a: Value, B: int, b:Value) -> bool:
+        node_a = night.node(a[0])
+        node_a_start = a[1]
+        node_b = night.node(b[0])
+        node_b_start = b[1]
+        
+        job_a = night.job(A)
+        job_b = night.job(B)
+        
+        a_end = job_a.duration + node_a_start
+        b_end = job_b.duration + node_b_start
+        
+        # Controllo dipendenze:
+        # - se A dipende da B allora A non può iniziare prima della fine di B
+        # - se B dipende da A allora B non può iniziare prima della fine di A
+        if((B in job_a.depends_on and node_a_start < b_end) or (A in job_b.depends_on and node_b_start < a_end)):
+            return False
+        
+        # Controllo sovrapposizioni:
+        # Nel caso i due job (A,B) siano sullo stesso nodo si sovrappongono quando uno parte prima che uno finisca
+        if(node_a == node_b):
+            if(node_a_start < b_end and node_b_start < a_end):
+                return False
+                
+        return True
+    return constraint
 
 def build_csp(night: Night) -> NightCSP:
     """Costruisce il CSP della notte.
