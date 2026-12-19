@@ -33,13 +33,24 @@ class NightCSP(CSP):
         self.night = night
 
     def unary_ok(self, var: int, val: Value) -> bool:
-        """Vincoli unari del job `var` con il valore `val`: nodo del tipo di GPU
-        richiesto, memoria sufficiente, fine entro la deadline.
-
-        Da fare: ogni chiamata deve contare come un controllo (self.nchecks += 1),
-        come fa CSP.constraints per i vincoli binari.
-        """
-        raise NotImplementedError("es. 1: vincoli unari")
+        """Controlla i vincoli unari del job. 
+        
+        Il job è rappresentato da `var` (suo id), `val` è il nodo (tupla id e inizio/start)"""
+        
+        self.nchecks += 1 # Aumento del numero di controlli
+        
+        node = self.night.node(val[0])
+        node_start = val[1]
+        
+        job = self.night.job(var)
+        job_ending = node_start + job.duration
+        
+        # Il controllo fallisce se il job:
+        # - non ha abbastanza memoria, 
+        # - ha una GPU diversa 
+        # - una deadline inferiore al tempo di esecuzione 
+        if(job.gpu_type != node.gpu_mem_gb or job.mem_gb > node.gpu_mem_gb or job.deadline < job_ending): return False
+        return True
 
     def nconflicts(self, var, val, assignment) -> int:
         """Come in AIMA, più 1 se `val` viola un vincolo unario di `var`.
