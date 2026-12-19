@@ -93,16 +93,47 @@ def binary_constraint(night: Night) -> Constraint:
         return True
     return constraint
 
-def build_csp(night: Night) -> NightCSP:
-    """Costruisce il CSP della notte.
+def _build_neighbors(night: Night) -> dict[int, list[int]]:
+    """Costruisce il dizionario dei vicini nel grafo dei vincoli: {id_job: [id_vicini]}.
 
-    Da decidere e fare:
+    I vincoli che definiscono la vicinanza sono:
+    - un job non è mai vicino di sé stesso;
+    - due job diversi sono vicini se hanno lo stesso gpu_type (e nel cluster esiste almeno un nodo di quel tipo) oppure se uno dipende dall'altro;
+    - il dizionario deve essere simmetrico (B in neighbors[A] <=> A in neighbors[B]).
+    """
+    
+    available_gpus = {n.gpu_mem_gb for n in night.nodes}
+    neighbors: dict[int, list[int]] = {j.id: [] for j in night.jobs}
+
+    for a in night.jobs:
+        for b in night.jobs:
+            if a.id == b.id:
+                continue
+            same_gpu = a.gpu_type == b.gpu_type and a.gpu_type in available_gpus
+            dependent = b.id in a.depends_on or a.id in b.depends_on
+            if same_gpu or dependent:
+                neighbors[a.id].append(b.id)
+
+    return neighbors
+
+
+def build_csp(night: Night) -> NightCSP:
+    """Costruisce il CSP della notte, con:
     - variabili: gli id dei job;
-    - domini: le coppie (nodo, slot di inizio). Includono anche i valori che
-      violano i vincoli unari: toglierli è il compito della node consistency (es. 3);
-    - vicini: quali coppie di job sono legate da un vincolo binario. Lo decide A
-      (vedi README); i test chiedono solo che siano vicini i job che possono
-      finire sullo stesso nodo e quelli legati da una dipendenza;
+    - domini: le coppie (nodo, slot di inizio), includendo i valori che violano i vincoli unari: toglierli è il compito della node consistency (es. 3);
+    - vicini: quali coppie di job sono legate da un vincolo binario;
     - vincoli: binary_constraint(night).
     """
-    raise NotImplementedError("es. 1: costruzione del CSP")
+    
+    variables = []
+    domains = dict()
+    neighbors = _build_neighbors(night)
+
+    for j in night.jobs:
+        variables.append(j.id) # Aggiunta variabili
+        domains[j.id] = []
+        for n in night.nodes:
+            for start in range(night.n_slots - j.duration + 1):
+                domains[j.id].append((n.id, start)) # Aggiunta domini (per ogni nodo dentro il job mettiamo i possibili start)
+
+    return NightCSP(night, variables, domains, neighbors, binary_constraint(night))
