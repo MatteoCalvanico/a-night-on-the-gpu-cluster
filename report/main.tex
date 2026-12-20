@@ -52,16 +52,26 @@ cosa facciamo e come è organizzata la relazione.}
 \section{Il problema come CSP}
 \label{sec:modello}
 % Es. 1
-\todo{Variabili, domini (coppie nodo, inizio), vincoli unari (memoria, deadline) e
-binari (non sovrapposizione, dipendenze). Generazione delle notti, comprese quelle
-impossibili.}
+La notte operativa (20:00--08:00) è discretizzata in $H = 24$ slot da 30 minuti su un insieme di nodi $N$ (nel caso standard 4 nodi: due con GPU da 80\,GB e due da 24\,GB). Il problema di scheduling è formulato come CSP~\cite{russell2020aima,aimapython} nel modo seguente:
+\begin{itemize}
+  \item \textbf{Variabili:} gli identificativi dei job $X = \{0, \dots, n - 1\}$.
+  \item \textbf{Domini:} per ogni job $i$ di durata $d_i$ slot, $D_i = \{(u, s) \mid u \in N,\; 0 \le s \le H - d_i\}$, dove $u$ è il nodo assegnato e $s$ lo slot di inizio (il job occupa gli slot $[s, s + d_i)$ e termina all'istante $s + d_i$). I domini iniziali includono volutamente anche i valori che violano i vincoli unari, così da poter misurare in Sezione~\ref{sec:euristiche} l'effettiva riduzione prodotta dalla \emph{node consistency}.
+  \item \textbf{Vincoli unari:} ogni job dichiara il tipo di GPU richiesto $g_i \in \{80, 24\}$ (la stessa codifica numerica adottata nello storico della Sezione~\ref{sec:durate}), fissando la durata $d_i$ prima della pianificazione. Poiché \texttt{aima-python} gestisce nativamente solo vincoli binari, i vincoli unari sul valore $(u, s)$ --- tipo di GPU ($\mathrm{gpu}(u) = g_i$), memoria sufficiente ($\mathrm{gpu}(u) \ge m_i$) e deadline ($s + d_i \le \mathrm{dl}_i$) --- sono verificati da \texttt{NightCSP.unary\_ok} e conteggiati in \texttt{nchecks} alla pari dei controlli binari.
+  \item \textbf{Vincoli binari:} su ogni coppia di job distinti $(i, j)$ con assegnamenti $(u_i, s_i)$ e $(u_j, s_j)$ valgono la \emph{non sovrapposizione} sullo stesso nodo ($u_i = u_j \implies s_i + d_i \le s_j \lor s_j + d_j \le s_i$) e la \emph{precedenza} dovuta alle dipendenze ($i \in \mathrm{dep}(j) \implies s_j \ge s_i + d_i$, verificata in modo simmetrico nei due versi indipendentemente dal nodo).
+\end{itemize}
 
-% \begin{figure}[t]
-%   \centering
-%   \includegraphics[width=0.6\linewidth]{grafo_vincoli.pdf}
-%   \caption{Grafo dei vincoli della notte piccola (8 job, 2 nodi).}
-%   \label{fig:grafo}
-% \end{figure}
+\paragraph{Grafo dei vincoli.}
+Due job distinti sono collegati da un arco nel dizionario \texttt{neighbors} se e solo se possono condividere un nodo (stesso $g_i$ presente nel cluster) oppure sono legati da una dipendenza. Fissare $g_i$ come vincolo unario evita un grafo completo: sulla notte piccola di Figura~\ref{fig:grafo} (8 job, 2 nodi, \texttt{seed=5}, dominio medio iniziale di $43{,}8$ valori) gli archi scendono da $\binom{8}{2} = 28$ a \textbf{13} ($-54\%$), separando il problema in due clique $K_4$ (una per tipo di GPU) collegate dal solo ponte di dipendenza $\mathrm{J0} \to \mathrm{J2}$, oltre alla dipendenza intra-GPU $\mathrm{J0} \to \mathrm{J1}$.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.58\linewidth]{grafo_vincoli.pdf}
+  \caption{Grafo dei vincoli della notte piccola (8 job, 2 nodi, \texttt{seed=5}): due sottografi di non sovrapposizione (GPU da 80\,GB a sinistra e 24\,GB a destra) uniti dal ponte $\mathrm{J0} \to \mathrm{J2}$, più la dipendenza intra-GPU $\mathrm{J0} \to \mathrm{J1}$ (13 archi su 28 possibili).}
+  \label{fig:grafo}
+\end{figure}
+
+\paragraph{Generazione delle notti e casi impossibili.}
+Il generatore è riproducibile a parità di \texttt{seed} e regolabile tramite tre parametri predefiniti: durate uniformi in $1\text{--}4$ slot (\texttt{max\_duration=4}, media $2{,}5$ slot, pari a $75{,}5/96$ slot su 30 job su 200 seed), dipendenze acicliche costruite solo verso job con indice precedente (\texttt{dep\_prob=0.25}, garantendo un DAG) e deadline miste tra metà notte e le 08:00 (\texttt{tight\_deadline\_prob=0.5}, sempre almeno pari alla fine minima lungo la catena di dipendenze). In modalità \texttt{with\_features=True} (Sezione~\ref{sec:durate}), caratteristiche e durata reale provengono dalle funzioni condivise dello storico sintetico, scartando e riestraendo eventuali job oltre i 24 slot. Infine, per studiare i livelli di consistenza (Sezione~\ref{sec:euristiche}), il generatore costruisce tre famiglie di notti impossibili sostituendo gli ultimi job (privi di successori): \emph{memoria} (richiesta di 96\,GB, rilevata dalla \emph{node consistency}), \emph{deadline} (coppia dipendente $4+3 > 6$ con job singolarmente validi, rilevata da AC-3) e \emph{capacità} ($k+1$ job da 4 slot entro lo slot 4 su $k \ge 2$ nodi, oppure 3 job da 2 slot entro lo slot 4 su nodo singolo, dove ogni coppia è consistente ma il gruppo no, rilevata solo dalla ricerca).
 
 \section{Dalla forza bruta alla propagazione}
 \label{sec:ricerca}

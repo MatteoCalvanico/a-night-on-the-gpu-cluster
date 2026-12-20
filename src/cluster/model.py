@@ -28,7 +28,7 @@ Assignment = dict[int, Value]    # id_job -> (id_nodo, slot_di_inizio)
 @dataclass(frozen=True)
 class Node:
     id: int
-    gpu_mem_gb: int
+    gpu_mem_gb: int # Rappresenta tipo e memoria della GPU
 
 
 @dataclass(frozen=True)
@@ -40,7 +40,7 @@ class Job:
     deadline: int                       # istante entro cui deve finire (0..N_SLOTS)
     depends_on: tuple[int, ...] = ()    # job che devono finire prima che questo parta
     features: Optional[dict] = None     # es. 5: caratteristiche usate dalla rete
-    true_duration: Optional[int] = None  # es. 5: durata reale, in slot
+    true_duration: Optional[int] = None # es. 5: durata reale, in slot
 
 
 @dataclass
