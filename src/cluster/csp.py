@@ -33,13 +33,24 @@ class NightCSP(CSP):
         self.night = night
 
     def unary_ok(self, var: int, val: Value) -> bool:
-        """Vincoli unari del job `var` con il valore `val`: nodo del tipo di GPU
-        richiesto, memoria sufficiente, fine entro la deadline.
-
-        Da fare: ogni chiamata deve contare come un controllo (self.nchecks += 1),
-        come fa CSP.constraints per i vincoli binari.
-        """
-        raise NotImplementedError("es. 1: vincoli unari")
+        """Controlla i vincoli unari del job. 
+        
+        Il job è rappresentato da `var` (suo id), `val` è il nodo (tupla id e inizio/start)"""
+        
+        self.nchecks += 1 # Aumento del numero di controlli
+        
+        node = self.night.node(val[0])
+        node_start = val[1]
+        
+        job = self.night.job(var)
+        job_ending = node_start + job.duration
+        
+        # Il controllo fallisce se il job:
+        # - non ha abbastanza memoria, 
+        # - ha una GPU diversa 
+        # - una deadline inferiore al tempo di esecuzione 
+        if(job.gpu_type != node.gpu_mem_gb or job.mem_gb > node.gpu_mem_gb or job.deadline < job_ending): return False
+        return True
 
     def nconflicts(self, var, val, assignment) -> int:
         """Come in AIMA, più 1 se `val` viola un vincolo unario di `var`.
@@ -52,24 +63,77 @@ class NightCSP(CSP):
 
 
 def binary_constraint(night: Night) -> Constraint:
-    """Vincolo binario tra due job, nel formato f(A, a, B, b) di AIMA.
+    """Vincolo binario tra due job.
+    Si ritorna una funzione "closure" `f(A, a, B, b)` per rispettare i vincoli di AIMA"""
+    
+    def constraint (A: int, a: Value, B: int, b:Value) -> bool:
+        node_a = night.node(a[0])
+        node_a_start = a[1]
+        node_b = night.node(b[0])
+        node_b_start = b[1]
+        
+        job_a = night.job(A)
+        job_b = night.job(B)
+        
+        a_end = job_a.duration + node_a_start
+        b_end = job_b.duration + node_b_start
+        
+        # Controllo dipendenze:
+        # - se A dipende da B allora A non può iniziare prima della fine di B
+        # - se B dipende da A allora B non può iniziare prima della fine di A
+        if((B in job_a.depends_on and node_a_start < b_end) or (A in job_b.depends_on and node_b_start < a_end)):
+            return False
+        
+        # Controllo sovrapposizioni:
+        # Nel caso i due job (A,B) siano sullo stesso nodo si sovrappongono quando uno parte prima che uno finisca
+        if(node_a == node_b):
+            if(node_a_start < b_end and node_b_start < a_end):
+                return False
+                
+        return True
+    return constraint
 
-    Da fare: due job non si sovrappongono sullo stesso nodo e un job parte solo
-    dopo la fine dei job da cui dipende.
+def _build_neighbors(night: Night) -> dict[int, list[int]]:
+    """Costruisce il dizionario dei vicini nel grafo dei vincoli: {id_job: [id_vicini]}.
+
+    I vincoli che definiscono la vicinanza sono:
+    - un job non è mai vicino di sé stesso;
+    - due job diversi sono vicini se hanno lo stesso gpu_type (e nel cluster esiste almeno un nodo di quel tipo) oppure se uno dipende dall'altro;
+    - il dizionario deve essere simmetrico (B in neighbors[A] <=> A in neighbors[B]).
     """
-    raise NotImplementedError("es. 1: vincoli binari")
+    
+    available_gpus = {n.gpu_mem_gb for n in night.nodes}
+    neighbors: dict[int, list[int]] = {j.id: [] for j in night.jobs}
+
+    for a in night.jobs:
+        for b in night.jobs:
+            if a.id == b.id:
+                continue
+            same_gpu = a.gpu_type == b.gpu_type and a.gpu_type in available_gpus
+            dependent = b.id in a.depends_on or a.id in b.depends_on
+            if same_gpu or dependent:
+                neighbors[a.id].append(b.id)
+
+    return neighbors
 
 
 def build_csp(night: Night) -> NightCSP:
-    """Costruisce il CSP della notte.
-
-    Da decidere e fare:
+    """Costruisce il CSP della notte, con:
     - variabili: gli id dei job;
-    - domini: le coppie (nodo, slot di inizio). Includono anche i valori che
-      violano i vincoli unari: toglierli è il compito della node consistency (es. 3);
-    - vicini: quali coppie di job sono legate da un vincolo binario. Lo decide A
-      (vedi README); i test chiedono solo che siano vicini i job che possono
-      finire sullo stesso nodo e quelli legati da una dipendenza;
+    - domini: le coppie (nodo, slot di inizio), includendo i valori che violano i vincoli unari: toglierli è il compito della node consistency (es. 3);
+    - vicini: quali coppie di job sono legate da un vincolo binario;
     - vincoli: binary_constraint(night).
     """
-    raise NotImplementedError("es. 1: costruzione del CSP")
+    
+    variables = []
+    domains = dict()
+    neighbors = _build_neighbors(night)
+
+    for j in night.jobs:
+        variables.append(j.id) # Aggiunta variabili
+        domains[j.id] = []
+        for n in night.nodes:
+            for start in range(night.n_slots - j.duration + 1):
+                domains[j.id].append((n.id, start)) # Aggiunta domini (per ogni nodo dentro il job mettiamo i possibili start)
+
+    return NightCSP(night, variables, domains, neighbors, binary_constraint(night))

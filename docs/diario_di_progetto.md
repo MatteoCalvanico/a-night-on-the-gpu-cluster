@@ -17,6 +17,178 @@ entrambi vanno riportate anche lì, dopo averle concordate.
 
 ---
 
+## Es. 1 · Modello CSP, generatore e grafo (`src/cluster/csp.py`, `generator.py`, `graph.py`)
+
+### 19 dicembre · Vincoli unari e binari in `src/cluster/csp.py` (Matteo)
+
+- **Scelta**: implementati `NightCSP.unary_ok` e `binary_constraint` sul branch `a/es1-csp`:
+  - `unary_ok(var, val)` incrementa subito `self.nchecks += 1` (prima di ogni `return`) e
+    verifica: tipo di GPU (`job.gpu_type == node.gpu_mem_gb`), memoria sufficiente
+    (`job.mem_gb <= node.gpu_mem_gb`) e fine entro la deadline
+    (`start + job.duration <= job.deadline`).
+  - `binary_constraint(night)` restituisce una closure simmetrica `constraint(A, a, B, b)`
+    che verifica: (1) dipendenze in entrambe le direzioni (`B in job_a.depends_on` richiede
+    `start_a >= end_b`, e simmetrico per `A in job_b.depends_on`); (2) non sovrapposizione
+    sullo stesso nodo (`node_a == node_b` vieta `start_a < end_b and start_b < end_a`).
+- **Perché**:
+  - AIMA gestisce nativamente solo vincoli binari e conta `nchecks` solo dentro
+    `CSP.constraints`: incrementare `self.nchecks` in testa a `unary_ok` rende confrontabili
+    controlli unari e binari nelle misure degli es. 2 e 3.
+  - Controllare sia `gpu_type` sia `mem_gb` (con `>` per l'errore, non `>=`) cattura i job
+    impossibili che chiedono più di 80 GB senza bocciare quelli che usano esattamente tutta
+    la memoria del nodo.
+  - La closure cattura `night` rispettando la firma a 4 argomenti `(A, a, B, b)` di AIMA,
+    e la doppia verifica sulle dipendenze garantisce `f(A, a, B, b) == f(B, b, A, a)`.
+- **Scartato**:
+  - *Confronto `job.mem_gb >= node.gpu_mem_gb` per il fallimento*: escluderebbe job validi da
+    80 GB esatti su nodi da 80 GB (presenti anche nelle fixture di `tests/conftest.py`).
+  - *Potare i vincoli unari già nei domini iniziali*: impedirebbe di misurare l'effetto della
+    node consistency nell'es. 3.
+- **Misure**: verificati insieme a `build_csp` nella voce successiva (tutti i 14 test sul CSP
+  in `tests/test_es1_model.py` verdi).
+
+### 19 dicembre · Costruzione del CSP e grafo dei vicini (`build_csp`, `_build_neighbors`) (Matteo)
+
+- **Scelta**: completata `build_csp(night)` in `src/cluster/csp.py` con funzione di supporto
+  privata `_build_neighbors(night)`:
+  - `variables`: lista `[j.id for j in night.jobs]`.
+  - `domains[j.id]`: tutte le tuple `(n.id, start)` per ogni nodo `n` in `night.nodes` e ogni
+    `start` in `range(night.n_slots - j.duration + 1)` (senza filtrare i vincoli unari).
+  - `neighbors` (Decisione 5 del README): due job diversi `a` e `b` sono vicini se e solo se
+    hanno lo stesso `gpu_type` presente tra i nodi del cluster (`a.gpu_type in available_gpus`)
+    **oppure** uno dipende dall'altro (`b.id in a.depends_on or a.id in b.depends_on`).
+- **Perché**:
+  - Estrarre `_build_neighbors` tiene leggibile `build_csp` senza alterare nessuna firma
+    pubblica.
+  - Non aggiungere archi tra job con `gpu_type` diverso e senza dipendenza sfrutta la
+    Decisione 2: il grafo dei vincoli non è completo, ma formato da due componenti (80 GB e
+    24 GB) collegate solo dagli archi di dipendenza, riducendo i controlli binari superflui
+    nella ricerca e in AC-3.
+  - Verificare entrambi i versi della dipendenza garantisce la simmetria richiesta da AIMA
+    (`B in neighbors[A]` ⇔ `A in neighbors[B]`).
+- **Scartato**:
+  - *Grafo completo tra tutti i job*: aggiungerebbe archi inutili tra job che non possono mai
+    finire sullo stesso nodo (GPU diverse e nessuna dipendenza), gonfiando `nchecks` in
+    propagazione e AC-3.
+- **Misure**:
+  - `pytest tests/test_es1_model.py`: **14 passed, 8 skipped** (tutti i test sul CSP verdi;
+    restano saltati solo gli 8 test del generatore).
+  - Suite completa `pytest`: **43 passed, 52 skipped** (+19 test rispetto a `main`: oltre ai
+    14 dell'es. 1, passano già anche i 5 test di backtracking AIMA in `tests/test_es2_search.py`
+    su `tiny_night`, `busy_night` e le 3 notti impossibili).
+- **Aperto**:
+  - progettare distribuzioni, parametri di difficoltà e 3 notti impossibili in
+    `src/cluster/generator.py` (con TODO per scartare/riestrarre job `> n_slots` quando
+    `with_features=True`);
+  - implementare `draw_constraint_graph` in `src/cluster/graph.py` e lo script
+    `experiments/es1_modello.py`.
+
+### 19 dicembre · Design del generatore delle notti (`src/cluster/generator.py`) (Matteo)
+
+- **Scelta**: definite le distribuzioni, i parametri di difficoltà (con valori di default
+  retrocompatibili) e la costruzione delle 3 notti impossibili per `generate_night`:
+  - **Durate (`with_features=False`, es. 1–4)**: intero uniforme in `1..max_duration` con
+    `max_duration = 4` (media 2,5 slot ≈ 75 min).
+  - **GPU e memoria (`with_features=False`)**: `gpu_type` estratto tra i tipi presenti nei
+    `nodes` (50/50 su `DEFAULT_NODES` e `SMALL_NODES`); `mem_gb <= gpu_type` coerente con il
+    tipo (es. 32–80 GB su 80 GB, 8–24 GB su 24 GB).
+  - **Modalità `with_features=True` (es. 5)**: usa `sample_features`, `true_minutes` e
+    `minutes_to_slots` di `src/durations/history.py`, **scartando e riestraendo** eventuali
+    job con `true_duration > n_slots` (chiude il TODO del 17 dicembre). `mem_gb` stimata con
+    la regola di Adam (∼16 byte/parametro → `ceil(params_m * 16 / 1000)`, clamped in
+    `[1, gpu_type]`).
+  - **Dipendenze (DAG)**: per ogni job `i > 0`, con probabilità `dep_prob = 0.25` (≤ 30%),
+    dipende da un job precedente `p < i` la cui fine minima lasci spazio alla catena entro
+    `n_slots`.
+  - **Deadline miste**: metà dei job (`tight_deadline_prob = 0.5`) con deadline anticipata
+    prima di fine notte (ma sempre `>= min_end[i]` della propria catena di dipendenze),
+    l'altra metà con `deadline = n_slots` (08:00).
+  - **Notti impossibili (`impossible`)**: costruite modificando gli **ultimi** 1–3 job (così
+    nessun altro job dipende da loro):
+    - `"memoria"`: ultimo job con `mem_gb = max_gpu + 16` (96 GB) → scoperto da node
+      consistency;
+    - `"deadline"`: ultimi 2 job `a → b` con `d_a = 4`, `d_b = 3`, `deadline_b = 6`
+      (`b` valido da solo, impossibile in coppia) → scoperto da AC-3;
+    - `"capacita"`: su `k` nodi dello stesso tipo GPU: se `k >= 2`, ultimi `k + 1` job da
+      4 slot con `deadline = 4`; se `k == 1` (come `SMALL_NODES`), ultimi 3 job da 2 slot
+      con `deadline = 4` → ogni coppia si incastra (AC-3 dice ok), ma il gruppo no →
+      scoperto solo dalla ricerca.
+- **Perché**:
+  - Con `1..4` slot (media 2,5), 30 job occupano in media ∼75 / 96 slot-nodo (∼78%): abbastanza
+    pieni da rendere la ricerca interessante, ma lasciando margine per deadline e dipendenze;
+    su `small_night` (8 job, 48 slot-nodo) sono ∼20 / 48 slot (∼42%).
+  - Vincolare le dipendenze a `p < i` garantisce un DAG senza cicli per costruzione, e tenere
+    `dep_prob = 0.25` dà ∼6–7 dipendenze su 30 job e ∼1–2 su `small_night` (visibili nel grafo
+    senza creare catene rigide).
+  - Imporre `deadline >= min_end[i]` evita di creare per sbaglio notti impossibili di tipo
+    `"deadline"` quando `impossible=None`.
+  - Il ramo `k == 1` in `"capacita"` (3 job da 2 slot entro 4 su 1 nodo) è necessario perché
+    su `SMALL_NODES` (1 nodo 80 GB, 1 nodo 24 GB) mettere 2 job da 4 slot entro 4 verrebbe
+    scoperto già da AC-3 (sarebbe una coppia incompatibile), mentre 3 job da 2 slot in `[0, 4)`
+    restano *arc-consistent* (ogni coppia si sistema su `[0, 2)` e `[2, 4)`).
+- **Scartato**:
+  - *Durate `1..5` slot*: media 3,0 → 90 / 96 slot (∼94%), troppo vicino alla saturazione
+    fisica del cluster su 30 job.
+  - *Deadline tutte uguali a `n_slots`*: troppo facile e poco realistico rispetto alla traccia.
+  - *Modificare i primi job per le notti impossibili*: rischierebbe di rompere le dipendenze
+    dei job successivi.
+- **Misure** (20 dicembre, implementazione completata in `src/cluster/generator.py`):
+  - `pytest tests/test_es1_model.py`: **22 passed, 0 skipped** (incluso
+    `test_nights_for_the_neural_network`). Suite completa: **51 passed, 44 skipped**.
+  - **Verifica dei 3 livelli di impossibilità** (sia su `DEFAULT_NODES` 30 job / 4 nodi,
+    sia su `SMALL_NODES` 8 job / 2 nodi, con node consistency + AC-3 AIMA + `forward_checking` + `mrv`):
+    - `"memoria"`: scoperta da node consistency (0 nodi visitati);
+    - `"deadline"`: supera node consistency, scoperta da AC-3 (0 nodi visitati);
+    - `"capacita"`: supera sia node consistency sia AC-3, scoperta dalla ricerca (4 nodi visitati).
+  - **Statistiche su 200 seed** (`seed = 0..199`):
+    - `small_night` (8 job, 2 nodi): media **20,4 / 48 slot**, **1,8** dipendenze, 0/200
+      sovraccarichi per GPU; 20/20 risolvibili sui primi 20 seed;
+    - `generate_night()` (30 job, 4 nodi): media **75,5 / 96 slot**, **7,5** dipendenze;
+      39/200 notti (19,5%) sforano per varianza statistica i 48 slot su almeno un tipo di GPU
+      (15/200 su 80 GB, 24/200 su 24 GB);
+    - `generate_night(with_features=True)` (30 job, 4 nodi): media **63,8 / 96 slot**,
+      **7,0** dipendenze; 34/200 (17%) sforano su almeno un tipo di GPU (9/200 su 80 GB,
+      25/200 su 24 GB — coerente con il maggior carico in slot della 24 GB notato il 17 dic).
+- **Aperto**:
+  - valutare insieme (incontro del 10 gennaio) se per gli esperimenti finali su 30 job
+    tenere l'estrazione indipendente dei `gpu_type` o scegliere seed garantiti risolvibili /
+    bilanciare il numero di job per tipo di GPU.
+
+### 20 dicembre · Grafo dei vincoli e script esperimento (`src/cluster/graph.py`, `experiments/es1_modello.py`) (Matteo)
+
+- **Scelta**:
+  - Implementata `draw_constraint_graph(csp, path)` in puro `matplotlib` (senza aggiungere
+    dipendenze come `networkx`): nodi disposti su un cerchio **raggruppati per `gpu_type`**
+    (80 GB in blu sul semicerchio sinistro, 24 GB in arancione sul semicerchio destro, con
+    etichetta `J<id>` e `d=<slot>`).
+  - Archi distinti visivamente: linea grigia per la non sovrapposizione sulla stessa GPU;
+    freccia rossa orientata padre → figlio per le dipendenze (dritta tra GPU diverse,
+    leggermente curva quando coesiste con la linea grigia sulla stessa GPU).
+  - In `experiments/es1_modello.py` usato `small_night(seed=5)` per generare
+    `results/grafo_vincoli.pdf`.
+- **Perché**:
+  - Raggruppare i nodi per `gpu_type` rende immediatamente leggibile nella relazione la
+    struttura a due componenti indotta dalla Decisione 2 (invece di un groviglio di archi
+    su nodi mescolati).
+  - `seed=5` bilancia esattamente i due gruppi (4 job 80 GB, 4 job 24 GB) e mostra entrambi
+    i casi di dipendenza: intra-GPU (`J0 → J1`, su 24 GB) e cross-GPU (`J0 → J2`, ponte tra
+    24 GB e 80 GB). Con `seed=0` invece uscivano per caso 0 dipendenze.
+- **Scartato**:
+  - *Cerchio ordinato per ID `0..7`*: mescola i job 80 GB e 24 GB e nasconde la separazione
+    in due sottografi.
+  - *`small_night(seed=0)` per la figura*: 0 archi di dipendenza, non mostrerebbe il ponte
+    tra i due sottografi.
+- **Misure** (`experiments/es1_modello.py`, `seed=5`): 8 variabili, dominio medio iniziale
+  **43,8** valori, **13** archi totali (12 di non sovrapposizione = due clique K₄ da 6
+  archi ciascuna, più 1 arco ponte `J0 → J2`, e 1 dipendenza sovrapposta `J0 → J1`, per un
+  totale di **2** dipendenze). Figura verificata visivamente in `results/grafo_vincoli.pdf`.
+- **Aperto**:
+  - confermare il seed definitivo della notte piccola nell'incontro del 10 gennaio e copiare
+    la figura in `report/figures/` quando si compila `report/main.tex`;
+  - aggiungere 3–4 righe di osservazioni nella sezione Es. 1 di `report/main.tex`.
+
+---
+
 ## Es. 5 · Storico dei job (`src/durations/history.py`)
 
 Lo storico è sintetico: lo generiamo noi. `sample_features` estrae le caratteristiche di un
@@ -171,8 +343,9 @@ della PR #1:
   - **80 GB**: 54,4% dei job, media 34,2 min (1,85 slot), ∼30,1 / 48 slot su 30 job (∼63%),
     0 job > 12 ore.
 - **Aperto / TODO**:
-  - [ ] **TODO (Matteo, es. 1)**: in `generate_night(with_features=True)`
-    (`src/cluster/generator.py`), scartare e riestrarre i job con `true_duration > n_slots`.
+  - [x] **TODO (Matteo, es. 1)**: in `generate_night(with_features=True)`
+    (`src/cluster/generator.py`), scartare e riestrarre i job con `true_duration > n_slots`
+    *(fatto il 20 dicembre)*.
   - [ ] **Conferma (con Gianmichele)**: verificare i numeri su slot per GPU e confermare di
     tenere il 50/50; se nell'es. 5, aggiungendo il margine alle previsioni, i nodi da 24 GB
     si saturassero troppo presto, valutare di **alzare** (non abbassare) la quota verso 80 GB
